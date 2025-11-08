@@ -6,20 +6,30 @@ services:
     restart: always
     env_file:
       - .env
-    volumes:
-      - pg_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
 
   auth_service:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: auth_service_dev
     depends_on:
       - db
-    env_file:
-      - .env
     ports:
       - "8000:8000"
+    env_file:
+      - .env
     restart: always
+    volumes:
+      - .:/app   # <-- Mount your code for live reload
+    command: >
+      uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+      --reload
 
 volumes:
   pg_data:
