@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Form   
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from jose import jwt
@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from .. import models, schemas, database
 import os
 from dotenv import load_dotenv
+import requests
 
 load_dotenv()
 
@@ -42,11 +43,30 @@ def register(user: schemas.UserCreate, db: Session = Depends(database.get_db)):
     db.refresh(new_user)
     return new_user
 
-@router.post("/login")
-def login(user: schemas.UserCreate, db: Session = Depends(database.get_db)):
-    db_user = db.query(models.User).filter(models.User.email == user.email).first()
-    if not db_user or not verify_password(user.password, db_user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+# @router.post("/login")
+# def login(user: schemas.UserCreate, db: Session = Depends(database.get_db)):
+#     db_user = db.query(models.User).filter(models.User.email == user.email).first()
+#     if not db_user or not verify_password(user.password, db_user.hashed_password):
+#         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
-    access_token = create_access_token({"sub": db_user.email})
-    return {"access_token": access_token, "token_type": "bearer"}
+#     access_token = create_access_token({"sub": db_user.email})
+#     return {"access_token": access_token, "token_type": "bearer"}
+
+@router.post("/login")
+def login(username: str = Form(...), password: str = Form(...)):
+    """Authenticate user against Keycloak and return access token."""
+    token_url = f"{os.getenv('KEYCLOAK_URL')}/realms/{os.getenv('KEYCLOAK_REALM')}/protocol/openid-connect/token"
+    
+    data = {
+        "client_id": os.getenv("KEYCLOAK_CLIENT_ID"),
+        "client_secret": os.getenv("KEYCLOAK_CLIENT_SECRET"),
+        "grant_type": "password",
+        "username": username,
+        "password": password,
+    }
+
+    response = requests.post(token_url, data=data)
+    if response.status_code != 200:
+        raise HTTPException(status_code=response.status_code, detail=response.text)
+
+    return response.json()
